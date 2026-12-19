@@ -1,6 +1,6 @@
-const CACHE='home-finance-v43';
+const CACHE='home-finance-v44';
 const FILES=[
-  './','index.html','style.css?v=43','app.js?v=43','drive-sync.js?v=43','device-pairing.js?v=43','vendor/qr-tools.js','manifest.webmanifest',
+  './','index.html','style.css?v=44','app.js?v=44','drive-sync.js?v=44','device-pairing.js?v=44','vendor/qr-tools.js','manifest.webmanifest',
   'branding/launch-logo.webp','branding/header-logo.webp','branding/app-icon-32.png',
   'branding/app-icon-180.png','branding/app-icon-192.png','branding/app-icon-512.png'
 ];
