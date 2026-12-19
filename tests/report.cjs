@@ -28,3 +28,13 @@ assert.equal(ctx.annualPlanRows(ms,plans,2030)[0].details.length,2);
 assert.equal(plans[0].budget,-999);
 const cash={...base,movement:'ENTRATE',group:'ENTRATE EXTRA',category:'ENTRATE VARIE'};
 assert.equal(ctx.movementMetrics(cash,[{...base,bank:'CASH',amount:-15},{...base,category:'PRELEVAMENTI',amount:-10},{...cash,amount:3}],2030).actual,8);
+vm.runInNewContext('const defaultChildPlans={2026:[-20,-10]}',ctx);
+const imported={year:2026,movement:'USCITE',group:'FIGLI',category:'SCUOLA',source:'Contabilità'};
+const original={...imported,id:1,budget:-50,forecast:-30};
+const seed={...imported,id:2,budget:-20,forecast:-10};
+const merged={...original,source:'Contabilità · voci consolidate',budget:-70,forecast:-40};
+for(const batch of [[original,seed],[merged,seed],[original]]){
+  const row=ctx.annualPlanRows([],batch,2026)[0];
+  assert.deepEqual([row.budget,row.forecast],[-50,-30]);
+}
+assert.equal(merged.budget,-70);
