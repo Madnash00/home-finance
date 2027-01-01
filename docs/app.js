@@ -327,7 +327,7 @@ async function requestArchivePersistence(){
 
 async function showDevicePairing(mode,initialLink){
   try{
-    const {openPairing}=await import('./device-pairing.js?v=51');
+    const {openPairing}=await import('./device-pairing.js?v=52');
     openPairing(driveSync,{mode,initialLink,onConnected:result=>{
       document.body.classList.remove('owner-locked');
       if(result.conflict)void navigateTo('backup');
