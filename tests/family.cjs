@@ -5,7 +5,7 @@ const ctx={MailApp:{getRemainingDailyQuota:()=>2,sendEmail:m=>sent.push(m)},Cach
 vm.runInNewContext(app.slice(app.indexOf('function isCashPlan'),app.indexOf('function actualRowsByCategory'))+read('docs/analysis.js')+read('docs/family.js')+read('apps-script/Family.gs')+';this.F=FamilyReport',ctx);
 const base={movement:'USCITE',year:2027,month:1,accounting_date:'2027-01-31',group:'USCITE EXTRA',category:'USCITE VARIE',amount:-22};
 const list=['Shop ABC 123','Shop ABC 456','Aaa','Bbb','Ccc','Ddd','Eee'].map(description=>({...base,description}));
-const payload=ctx.F.build([...list,{...base,excluded:true},{...base,group:'FIGLI',category:'SCUOLA',amount:-200}],[],[{...base,group:'FIGLI',category:'SCUOLA',budget:-1200,forecast:-4500}],2027);
+const payload=ctx.F.build([...list,{...base,excluded:true},{...base,group:'FIGLI',category:'ABBIGLIAMENTO FIGLI',amount:-200}],[],[{...base,group:'FIGLI',category:'ABBIGLIAMENTO FIGLI',budget:-1200,forecast:-4500}],2027);
 assert.equal(payload.areas[1].target,10000);
 assert.equal(payload.areas[3].top.length,6);
 assert.equal(payload.areas[3].top[0].amount,4400);
@@ -16,8 +16,8 @@ assert.ok(!html.includes('SCUOLA'));assert.equal(sent.length,0);
 const send=()=>ctx.familyEmail_({action:'family_send',payload,token,to:'other@example.com'},props);
 assert.ok(send().ok);assert.equal(sent[0].to,props.getProperty());assert.equal(send().ok,false);assert.equal(sent.length,1);
 assert.equal(ctx.F.localPreview(payload).html,html);
-const school={...base,group:'FIGLI',category:'SCUOLA',month:3,accounting_date:'2027-03-13',amount:-600};
-const march=ctx.F.build([school,...[10,20,30,40].map((n,i)=>({...school,month:i+1,year:2026,amount:-n}))],[],[{...school,budget:-1000,forecast:-9999}],2027);
+const clothing={...base,group:'FIGLI',category:'ABBIGLIAMENTO FIGLI',month:3,accounting_date:'2027-03-13',amount:-600};
+const march=ctx.F.build([clothing,...[10,20,30,40].map((n,i)=>({...clothing,month:i+1,year:2026,amount:-n}))],[],[{...clothing,budget:-1000,forecast:-9999}],2027);
 for(const row of [march.areas[1]]){
   assert.equal(row.target,60000);
   assert.equal(row.annual,100000);
@@ -45,7 +45,7 @@ const alternative=ctx.F.localPreview(march);
 assert.match(alternative.attachment,/id="hf-forecast" name="hf-mode" checked/);
 assert.ok(alternative.attachment.indexOf('class="hf-forecast"')<alternative.attachment.indexOf('class="hf-budget"'));
 assert.ok(alternative.html.includes('5.999,40 €'));
-const over=ctx.F.build([{...school,amount:-150}],[],[{...school,budget:-480,forecast:-960}],2027);
+const over=ctx.F.build([{...clothing,amount:-150}],[],[{...clothing,budget:-480,forecast:-960}],2027);
 const overView=ctx.F.localPreview(over);
 assert.match(overView.html,/\+25,0% oltre/);
 assert.match(overView.html,/width:80.000%/);
@@ -57,7 +57,7 @@ for(const content of [sent[0].htmlBody,sent[0].body,alternative.html,alternative
   const parts=content.split('Spese vs Forecast');
   assert.equal(parts.length,2);
   assert.match(parts[0],/Spese vs Budget/);
-  for(const part of parts)for(const area of ['PET','FIGLI','SPESA','USCITE VARIE'])assert.equal(part.split(area).length,2);
+  for(const part of parts)for(const area of ['VARIE PET','ABBIGLIAMENTO FIGLI','SPESA','USCITE EXTRA'])assert.equal(part.split(area).length,2);
 }
 assert.doesNotMatch(sent[0].attachments[0].content,/SCUOLA/);
 assert.match(sent[0].attachments[0].content,/SHOP ABC/);
@@ -71,11 +71,10 @@ for(const part of [mail.html,mail.attachment]){
 }
 for(const part of [sent[0].htmlBody,sent[0].attachments[0].content])assert.ok(!part.includes('COMMENTO'));
 assert.equal(sent[0].subject,'HOME FINANCE | Gestione spese variabili');
-const sample=ctx.F.build([...list, ...['Fff','Ggg','Hhh','Iii','Jjj','Kkk'].map(description=>({...base,description,category:'PRELEVAMENTI',amount:-30})),school,{...school,category:'VARIE FIGLI'},{...school,category:'ABBIGLIAMENTO FIGLI'}],[],[],2027);
-assert.equal(sample.areas[1].actual,180000);
-assert.equal(sample.areas[1].items.length,1);
-assert.equal(sample.areas[3].actual,15400);
-assert.equal(sample.areas[3].extraTotal,33400);
+const sample=ctx.F.build([...list, ...['Fff','Ggg','Hhh','Iii','Jjj','Kkk'].map(description=>({...base,description,category:'PRELEVAMENTI',amount:-30})),clothing,{...clothing,category:'VARIE FIGLI'},{...clothing,category:'SCUOLA'}],[],[],2027);
+assert.equal(sample.areas[1].actual,60000);
+assert.equal(sample.areas[1].items.length,0);
+assert.equal(sample.areas[3].actual,33400);
 assert.equal(sample.areas[3].top.length,10);
 assert.equal(sample.areas[3].top[0].count,2);
 const view=ctx.F.localPreview(sample);
@@ -83,3 +82,13 @@ assert.doesNotMatch(view.attachment,/SCUOLA|VARIE FIGLI/);
 assert.match(view.attachment,/ABBIGLIAMENTO FIGLI/);
 assert.match(view.attachment,/USCITE EXTRA · Top 10/);
 assert.equal(ctx.familyEmail_({action:'family_preview',payload:sample},props).attachment,view.attachment);
+for(const [index,group,category,other] of [[0,'PET','VARIE PET','VETERINARIO'],[1,'FIGLI','ABBIGLIAMENTO FIGLI','SCUOLA']]){
+  const row={...base,group,category};
+  const data=ctx.F.build([...Array.from('ABCDEFGHIJK',(letter,i)=>({...row,description:'Shop '+letter+letter,amount:-i-1})),
+    {...row,description:'POS PRESSO Shop AA 1234',amount:-20},{...row,category:other,description:'Excluded',amount:-900}],
+    [],[{...row,budget:-120,forecast:-240},{...row,category:other,budget:-500,forecast:-700}],2027);
+  const a=data.areas[index];
+  assert.equal(a.name,category);
+  assert.deepEqual([a.actual,a.annual,a.frcAnnual,a.top.length,a.top[0].count,a.top[0].amount],[8600,12000,24000,10,2,2100]);
+  assert.ok(ctx.F.localPreview(data).attachment.includes(category+' · Top 10'));
+}
