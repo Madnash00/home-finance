@@ -15,3 +15,4 @@ const {token,html}=ctx.familyEmail_({action:'family_preview',payload},props);
 assert.ok(html.includes('SCUOLA'));assert.equal(sent.length,0);
 const send=()=>ctx.familyEmail_({action:'family_send',payload,token,to:'other@example.com'},props);
 assert.ok(send().ok);assert.equal(sent[0].to,props.getProperty());assert.equal(send().ok,false);assert.equal(sent.length,1);
+assert.equal(ctx.F.localPreview(payload).html,html);
