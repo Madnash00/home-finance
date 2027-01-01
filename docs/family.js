@@ -35,15 +35,16 @@ const FamilyReport=(()=>{
       const includes=r=>misc?r.category===name:r.group===name&&r.category!=='USCITE VARIE';
       const items=rows.filter(includes).map(r=>{
         const plan=r.bdg.map(v=>Math.round(-v*100));
+        const forecast=r.frc.map(v=>Math.round(-v*100));
         const sum=a=>a.reduce((s,n)=>s+n,0);
         return {label:r.category,actual:Math.round(-r.actual*100),annual:sum(plan),
-          target:sum(plan.slice(0,month))};
+          target:sum(plan.slice(0,month)),frcTarget:sum(forecast.slice(0,month)),frcAnnual:sum(forecast)};
       });
       const amount=k=>items.reduce((s,r)=>s+r[k],0);
-      return {name,actual:amount('actual'),annual:amount('annual'),target:amount('target'),
+      return {name,actual:amount('actual'),annual:amount('annual'),target:amount('target'),frcTarget:amount('frcTarget'),frcAnnual:amount('frcAnnual'),
         items:misc?[]:items,top:misc?topFive(entries.filter(r=>r.movement==='USCITE'&&includes(r))):[]};
     });
-    return {date,areas,basis:'budget-month',comment:''};
+    return {date,areas,basis:'dual-month',mode:'budget',comment:''};
   }
   // Local preview stays available offline and before MailApp activation.
 function familyView_(data){
@@ -53,38 +54,57 @@ function familyView_(data){
   const month='gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre novembre dicembre'.split(' ')[+m-1];
   const period=+m===1?'Gennaio':'Gennaio – '+month;
   const note=(data.comment||'').trim();
-  const gap=r=>r.actual-r.target,order=(a,b)=>gap(b)-gap(a);
-  const areas=data.areas.slice().sort(order);
-  const risks=areas.flatMap(a=>a.items.length?a.items:[{...a,label:a.name}]).filter(r=>gap(r)>0).sort(order);
-  const headline=risks.length?safe(risks[0].label)+' supera il budget del periodo di '+euro(gap(risks[0])):'Spese entro il budget del periodo';
-  const subject='Home Finance · '+date+' · '+(risks.length?risks.length+' '+(risks.length===1?'voce da controllare':'voci da controllare'):'Spese in linea');
-  const pair=(a,b)=>'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font:inherit;color:inherit"><tr><td style="overflow-wrap:anywhere">'+a+'</td><td align="right" style="padding-left:6px;white-space:nowrap">'+b+'</td></tr></table>';
-  function meter(r,label,limit){
-    const left=limit-r.actual,color=left<0?'#b42341':'#087557';
-    const ratio=limit>0?Math.max(0,100*r.actual/limit):null;
-    const percent=ratio==null?'':ratio.toFixed(1).replace('.',',')+'%';
-    const width=ratio==null?(r.actual>0?100:0):Math.min(100,ratio);
-    const balance=limit===0&&r.actual===0?'Senza budget né spese':left<0?'Oltre di '+euro(-left):left===0?'Budget esaurito':'Restano '+euro(left);
-    return '<div style="margin-top:11px;font-size:13px">'+pair(label,'<b>'+euro(limit)+'</b>')+
-      '<div style="margin:5px 0;background:#dfe8ef;border-radius:8px;overflow:hidden;height:7px"><div class="hf-fill" style="height:7px;background:'+color+';width:'+width.toFixed(2)+'%"></div></div>'+
-      '<div style="color:'+color+'">'+pair(balance,percent)+'</div></div>';
+  const subject='Home Finance · '+date+' · Budget e forecast';
+  const modes=data.mode==='forecast'?['forecast','budget']:['budget','forecast'];
+  const label=k=>k==='forecast'?'Forecast':'Budget';
+  const pct=n=>(n>0&&n<0.05?'<0,1':n.toFixed(1).replace('.',','))+'%';
+  const pair=(a,b)=>'<div style="overflow:hidden"><b style="float:right;margin-left:4px">'+b+'</b>'+a+'</div>';
+  const green='#087557',red='#bc2545';
+  const bar=(spent,limit)=>{
+    const over=spent>limit;
+    const width=limit>0?(over?limit/spent:Math.max(0,spent/limit)):0;
+    return '<div class="hf-fill" style="background:'+(over?red:'#dce4ef')+';height:11px;border-radius:6px;overflow:hidden;margin:6px 0"><div style="box-sizing:border-box;height:11px;background:'+green+';width:'+(width*100).toFixed(3)+'%;'+(over&&limit>0?'border-right:2px solid white':'')+'"></div></div>';
+  };
+  function meter(r,title,limit){
+    const excess=r.actual-limit;
+    const over=excess>0;
+    const ratio=limit>0?(over?'+':'')+pct(100*(over?excess:r.actual)/limit)+(over?' oltre':' usato'):'';
+    const balance=over?(limit?'Oltre di ':'Non previsti ')+euro(excess):excess===0?(limit?'Limite raggiunto':'Nessuno stanziamento'):'Restano '+euro(-excess);
+    return '<div style="margin-top:11px;font-size:13px">'+pair(title,euro(limit))+bar(r.actual,limit)+
+      '<div style="color:'+(over?red:green)+';font-weight:700;'+(over?'background:#ffedf1;padding:5px;border-radius:6px':'')+'">'+pair(balance,ratio)+'</div></div>';
   }
-  const metrics=r=>meter(r,'Budget · '+period,r.target)+meter(r,'Budget annuo '+year,r.annual);
-  const cards=areas.map(a=>{
-    const over=a.actual>a.annual,flag=over?'Oltre il budget annuo':gap(a)>0?'Oltre il budget del periodo':'In linea';
-    const accent=over?'#b42341':gap(a)>0?'#985400':'#087557';
-    const sub=a.items.slice().sort(order).map(r=>'<div style="border-top:1px solid #dfe6ef;margin-top:16px;padding-top:14px;font-size:15px">'+pair('<b>'+safe(r.label)+'</b>','<b>'+euro(r.actual)+'</b>')+metrics(r)+'</div>').join('');
-    const top=a.name==='USCITE VARIE'?'<h3 style="font-size:15px;margin:18px 0 6px">Le 5 descrizioni con più peso</h3>'+a.top.map(v=>'<div style="border-top:1px solid #dfe6ef;padding:9px 0;font-size:13px">'+pair(safe(v.label)+'<br>'+v.count+' mov.',euro(v.amount)+'<br>'+(a.actual>0?(v.amount*100/a.actual).toFixed(1).replace('.',',')+'%':'–'))+'</div>').join('')+'<small>Descrizioni simili raggruppate. Il budget è assegnato alla voce complessiva.</small>':'';
-    return '<div style="background:white;border:1px solid #dfe6ef;border-radius:16px;margin:14px 0;padding:16px"><b style="color:'+accent+';font-size:13px">'+flag+'</b><h2 style="margin:5px 0;font-size:20px">'+safe(a.name)+'</h2><div style="background:#f1f6fc;padding:12px;border-radius:12px">'+pair('Speso','<b style="font-size:18px">'+euro(a.actual)+'</b>')+metrics(a)+'</div>'+sub+top+'</div>';
-  }).join('');
-  const html='<meta name="viewport" content="width=device-width, initial-scale=1"><style>@keyframes hfGrow{from{transform:scaleX(0)}to{transform:scaleX(1)}}@media(prefers-reduced-motion:no-preference){.hf-fill{transform-origin:left;animation:hfGrow .7s ease-out}}</style>'+
-    '<div style="background:#f1f5fa;padding:8px;font:15px/1.4 Arial,sans-serif;color:#10253f"><div style="max-width:560px;margin:auto"><div style="padding:17px;background:#10253f;color:white;border-radius:16px"><strong style="font-size:13px;color:#76eac8">HOME FINANCE · '+date+'</strong>'+
+  function section(mode){
+    const project=r=>mode==='forecast'?{...r,target:r.frcTarget,annual:r.frcAnnual}:r;
+    const gap=r=>r.actual-r.target,order=(a,b)=>gap(b)-gap(a);
+    const areas=data.areas.map(a=>({...project(a),items:a.items.map(project).sort(order)})).sort(order);
+    const risks=areas.flatMap(a=>a.items.length?a.items:[{...a,label:a.name}]).filter(r=>gap(r)>0).sort(order);
+    const headline=risks.length?safe(risks[0].label)+' supera il '+mode+' del periodo di '+euro(gap(risks[0])):'Spese entro il '+mode+' del periodo';
+    const metrics=r=>meter(r,period,r.target)+meter(r,'Anno '+year,r.annual);
+    const cards=areas.map(a=>{
+      const over=a.actual>a.annual,flag=over?'Oltre il '+mode+' annuo':gap(a)>0?'Oltre il '+mode+' del periodo':'In linea';
+      const sub=a.items.map(r=>'<div style="border-top:1px solid #dfe6ef;margin-top:16px;padding-top:14px">'+pair('<b>'+safe(r.label)+'</b>',euro(r.actual))+metrics(r)+'</div>').join('');
+      const top=a.name==='USCITE VARIE'?'<h3 style="font-size:15px">Le 5 descrizioni con più peso</h3>'+a.top.map(v=>'<div style="border-top:1px solid #dfe6ef;padding:9px 0;font-size:13px">'+pair(safe(v.label)+' · '+v.count+' mov.',euro(v.amount)+(a.actual>0?' · '+pct(v.amount*100/a.actual):''))+'</div>').join('')+'<small>Descrizioni simili raggruppate. Il limite si applica al totale.</small>':'';
+      const box='<b style="color:'+(over||gap(a)>0?red:green)+';font-size:13px">'+flag+'</b><div style="font-size:18px;margin:6px 0">'+pair('<strong>'+safe(a.name)+'</strong>',euro(a.actual))+'</div>'+metrics(a);
+      return '<div style="background:white;border:1px solid #dfe6ef;border-radius:16px;margin:12px 0;padding:16px">'+(sub||top?'<details><summary style="cursor:pointer;list-style:none">'+box+'<div class="hf-more" style="margin-top:12px;color:#24549a;font-size:13px;font-weight:bold">'+(top?'Movimenti principali':'Sottovoci · '+a.items.length)+'</div></summary>'+sub+top+'</details>':box)+'</div>';
+    }).join('');
+    const textRow=r=>[r.label||r.name,'Speso '+euro(r.actual),period+' '+euro(r.target),'Anno '+euro(r.annual)].join(' · ');
+    const text=areas.map(a=>[textRow(a),...a.items.map(textRow),...a.top.map(v=>v.label+' · '+euro(v.amount))].join('\n')).join('\n\n');
+    return {html:'<div class="hf-'+mode+'"><h1 style="font-size:20px;line-height:1.3;margin:18px 4px 8px">'+label(mode)+' · '+headline+'</h1>'+cards+'</div>',text:label(mode)+'\n'+text};
+  }
+  const views=modes.map(section);
+  const css='<style>.hf-more:after{content:"  ＋"}details[open] .hf-more:after{content:"  −"}summary::-webkit-details-marker{display:none}.hf-tabs label{display:inline-block;cursor:pointer;padding:11px 18px;font-weight:bold;border-radius:10px;background:white}#hf-budget:checked~.hf-forecast,#hf-forecast:checked~.hf-budget{display:none!important}#hf-budget:checked~.hf-tabs .hf-b,#hf-forecast:checked~.hf-tabs .hf-f{background:#10253f;color:white}.hf-toggle:focus-visible~.hf-tabs{outline:2px solid #246bfd}@keyframes hfGrow{from{transform:scaleX(0)}to{transform:scaleX(1)}}@media(prefers-reduced-motion:no-preference){.hf-fill{transform-origin:left;animation:hfGrow .55s ease-out}}</style>';
+  const controls=['budget','forecast'].map(k=>'<input type="radio" class="hf-toggle" style="position:absolute;opacity:0;width:1px;height:1px" id="hf-'+k+'" name="hf-mode" '+(k===modes[0]?'checked':'')+'>').join('')+
+    '<div class="hf-tabs" style="text-align:center;margin:14px 0"><label class="hf-b" for="hf-budget">Budget</label> <label class="hf-f" for="hf-forecast">Forecast</label></div>';
+  const intro='<div style="padding:17px;background:#10253f;color:white;border-radius:16px"><strong style="font-size:13px;color:#76eac8">HOME FINANCE · '+date+'</strong>'+
     (note?'<div style="font-size:16px;margin:14px 0;overflow-wrap:anywhere;word-break:break-word">'+safe(note).replace(/\r?\n/g,'<br>')+'</div>':'')+
-    '<h1 style="font-size:21px;line-height:1.25;margin:14px 0 8px">'+headline+'</h1>Spese al '+date+' confrontate con il budget fino a fine '+month+' e con quello annuale.</div>'+cards+
-    '<div style="font-size:12px;color:#50657d">Percentuali di budget utilizzato. Le quote mensili seguono la stagionalità delle singole voci. Il mese di '+month+' è incluso per intero.</div></div></div>';
-  const textRow=r=>[r.label||r.name,'Speso '+euro(r.actual),period+' '+euro(r.target),'Anno '+euro(r.annual)].join(' · ');
-  const body=[note,'Spese al '+date,...areas.map(a=>[textRow(a),...a.items.map(textRow),...a.top.map(v=>v.label+' · '+euro(v.amount))].join('\n'))].filter(Boolean).join('\n\n');
-  return {html,subject,body};
+    '<div style="margin-top:8px">Spese al '+date+' · '+month+' incluso per intero</div></div>';
+  const info='<div style="font-size:13px;padding:8px"><b style="color:#087557">■ Entro il limite</b> &nbsp; <b style="color:#bc2545">■ Eccedenza</b><br>Il tratto rosso indica solo la spesa in più. Tocca una voce per i dettagli.</div>';
+  const wrap=hint=>'<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">'+css+
+    '<div style="background:#f1f5fa;padding:8px;font:15px/1.4 Arial,sans-serif;color:#10253f"><div style="max-width:560px;margin:auto">'+intro+hint+controls+info+views.map(v=>v.html).join('')+'</div></div>';
+  const html=wrap('<p style="font-size:13px;color:#50657d">Se i comandi non rispondono, apri l’allegato HTML nel browser.</p>');
+  const attachment='<!doctype html><html lang="it"><head><title>Home Finance</title></head><body style="margin:0">'+wrap('')+'</body></html>';
+  const body=[note,'Spese al '+date,...views.map(v=>v.text)].filter(Boolean).join('\n\n');
+  return {html,subject,body,attachment};
 }
   const localPreview=familyView_;
   async function open(ms,cats,plans,y){
@@ -95,11 +115,17 @@ function familyView_(data){
       let preview;
       try{preview=await driveSync.family('family_preview',{payload})}
       catch{preview=localPreview(payload)}
-      modal('Email famiglia','<div id="family-preview"><p></p><label for="family-comment">Commento iniziale (facoltativo)</label><textarea rows="2" maxlength="1000" id="family-comment" placeholder="Scrivi un messaggio prima dei dati…"></textarea><iframe title="Anteprima email" sandbox=""></iframe><div class="toolbar"><button class="primary" id="family-send">Invia a entrambi</button><span role="status"></span></div></div>');
+      modal('Email famiglia','<div id="family-preview"><p></p><div id="family-default">Confronto iniziale <button data-view="budget" aria-pressed="true">Budget</button> <button data-view="forecast" aria-pressed="false">Forecast</button></div><label for="family-comment">Commento iniziale (facoltativo)</label><textarea rows="2" maxlength="1000" id="family-comment" placeholder="Scrivi un messaggio prima dei dati…"></textarea><iframe title="Anteprima email" sandbox=""></iframe><div class="toolbar"><button class="primary" id="family-send">Invia a entrambi</button><span role="status"></span></div></div>');
       const box=$('#family-preview'),send=$('#family-send'),status=box.querySelector('[role=status]');
       box.querySelector('p').textContent='Destinatari · '+preview.to;
       box.querySelector('iframe').srcdoc=preview.html;
       const note=box.querySelector('#family-comment');
+      const options=box.querySelectorAll('[data-view]');
+      options.forEach(b=>b.onclick=()=>{
+        payload.mode=b.dataset.view;
+        options.forEach(o=>o.setAttribute('aria-pressed',String(o===b)));
+        box.querySelector('iframe').srcdoc=localPreview(payload).html;
+      });
       let timer;
       note.oninput=()=>{
         payload.comment=note.value;
@@ -119,14 +145,14 @@ function familyView_(data){
         return;
       }
       send.onclick=async()=>{
-        send.disabled=true;note.readOnly=true;
+        send.disabled=true;note.readOnly=true;options.forEach(o=>o.disabled=true);
         status.textContent='Verifica del messaggio…';
         try{
           const checked=await driveSync.family('family_preview',{payload});
           if(checked.to!==preview.to||checked.html!==localPreview(payload).html)throw Error();
           preview=checked;
         }catch{
-          note.readOnly=false;send.disabled=false;status.textContent='Anteprima non confermata. Nessuna email inviata. Riapri il report e riprova.';return;
+          note.readOnly=false;send.disabled=false;options.forEach(o=>o.disabled=false);status.textContent='Anteprima non confermata. Nessuna email inviata. Riapri il report e riprova.';return;
         }
         status.textContent='Invio in corso…';
         try{
