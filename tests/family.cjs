@@ -7,7 +7,7 @@ const base={movement:'USCITE',year:2027,month:1,accounting_date:'2027-01-31',gro
 const list=['Shop ABC 123','Shop ABC 456','Aaa','Bbb','Ccc','Ddd','Eee'].map(description=>({...base,description}));
 const payload=ctx.F.build([...list,{...base,excluded:true},{...base,group:'FIGLI',category:'SCUOLA',amount:-200}],[],[{...base,group:'FIGLI',category:'SCUOLA',budget:-1200,forecast:-4500}],2027);
 assert.equal(payload.areas[1].target,10000);
-assert.equal(payload.areas[3].top.length,5);
+assert.equal(payload.areas[3].top.length,6);
 assert.equal(payload.areas[3].top[0].amount,4400);
 assert.equal(payload.areas[3].actual,15400);
 const props={getProperty:()=>'a@example.com,b@example.com'};
@@ -18,7 +18,7 @@ assert.ok(send().ok);assert.equal(sent[0].to,props.getProperty());assert.equal(s
 assert.equal(ctx.F.localPreview(payload).html,html);
 const school={...base,group:'FIGLI',category:'SCUOLA',month:3,accounting_date:'2027-03-13',amount:-600};
 const march=ctx.F.build([school,...[10,20,30,40].map((n,i)=>({...school,month:i+1,year:2026,amount:-n}))],[],[{...school,budget:-1000,forecast:-9999}],2027);
-for(const row of [march.areas[1],march.areas[1].items[0]]){
+for(const row of [march.areas[1]]){
   assert.equal(row.target,60000);
   assert.equal(row.annual,100000);
   assert.equal(row.actual,60000);
@@ -59,7 +59,7 @@ for(const content of [sent[0].htmlBody,sent[0].body,alternative.html,alternative
   assert.match(parts[0],/Spese vs Budget/);
   for(const part of parts)for(const area of ['PET','FIGLI','SPESA','USCITE VARIE'])assert.equal(part.split(area).length,2);
 }
-assert.match(sent[0].attachments[0].content,/SCUOLA/);
+assert.doesNotMatch(sent[0].attachments[0].content,/SCUOLA/);
 assert.match(sent[0].attachments[0].content,/SHOP ABC/);
 assert.equal(alternative.html,ctx.F.localPreview({...march,mode:'budget'}).html);
 assert.equal(check.attachment,mail.attachment);
@@ -70,3 +70,16 @@ for(const part of [mail.html,mail.attachment]){
   assert.ok(part.includes('&lt;test&gt; &amp; più'));
 }
 for(const part of [sent[0].htmlBody,sent[0].attachments[0].content])assert.ok(!part.includes('COMMENTO'));
+assert.equal(sent[0].subject,'HOME FINANCE | Gestione spese variabili');
+const sample=ctx.F.build([...list, ...['Fff','Ggg','Hhh','Iii','Jjj','Kkk'].map(description=>({...base,description,category:'PRELEVAMENTI',amount:-30})),school,{...school,category:'VARIE FIGLI'},{...school,category:'ABBIGLIAMENTO FIGLI'}],[],[],2027);
+assert.equal(sample.areas[1].actual,180000);
+assert.equal(sample.areas[1].items.length,1);
+assert.equal(sample.areas[3].actual,15400);
+assert.equal(sample.areas[3].extraTotal,33400);
+assert.equal(sample.areas[3].top.length,10);
+assert.equal(sample.areas[3].top[0].count,2);
+const view=ctx.F.localPreview(sample);
+assert.doesNotMatch(view.attachment,/SCUOLA|VARIE FIGLI/);
+assert.match(view.attachment,/ABBIGLIAMENTO FIGLI/);
+assert.match(view.attachment,/USCITE EXTRA · Top 10/);
+assert.equal(ctx.familyEmail_({action:'family_preview',payload:sample},props).attachment,view.attachment);
