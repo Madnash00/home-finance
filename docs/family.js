@@ -30,10 +30,9 @@ const FamilyReport=(()=>{
     const [,month]=date.split('-').map(Number);
     const months=Analytics.yearMonths.slice(0,month);
     const rows=Analytics.plan(analysisActualRows(ms,cats,plans,y,months),Analytics.periods(ms,y),months).filter(r=>r.movement==='USCITE');
-    const extra=entries.filter(r=>r.movement==='USCITE'&&(r.group==='USCITE EXTRA'||(!r.group&&r.category==='USCITE VARIE')));
-    const areas=['PET','FIGLI','SPESA','USCITE VARIE'].map(name=>{
-      const misc=name==='USCITE VARIE';
-      const includes=r=>misc?r.category===name:r.group===name&&r.category!=='USCITE VARIE';
+    const areas=[['PET','VARIE PET'],['FIGLI','ABBIGLIAMENTO FIGLI'],['SPESA'],['USCITE EXTRA']].map(([group,category])=>{
+      const name=category||group;
+      const includes=r=>r.group===group&&(!category||r.category===category);
       const items=rows.filter(includes).map(r=>{
         const plan=r.bdg.map(v=>Math.round(-v*100));
         const forecast=r.frc.map(v=>Math.round(-v*100));
@@ -43,8 +42,8 @@ const FamilyReport=(()=>{
       });
       const amount=k=>items.reduce((s,r)=>s+r[k],0);
       return {name,actual:amount('actual'),annual:amount('annual'),target:amount('target'),frcTarget:amount('frcTarget'),frcAnnual:amount('frcAnnual'),
-        items:misc?[]:items.filter(r=>name!=='FIGLI'||!['VARIE FIGLI','SCUOLA'].includes(String(r.label).trim().toUpperCase())),
-        top:misc?topTen(extra):[],extraTotal:misc?extra.reduce((s,r)=>s-Math.round(r.amount*100),0):0};
+        items:group==='SPESA'?items:[],
+        top:group==='SPESA'?[]:topTen(entries.filter(r=>r.movement==='USCITE'&&includes(r)))};
     });
     return {date,areas,basis:'dual-month',mode:'budget',comment:''};
   }
@@ -79,15 +78,15 @@ function familyView_(data){
     const project=r=>mode==='forecast'?{...r,target:r.frcTarget,annual:r.frcAnnual}:r;
     const gap=r=>r.actual-r.target,order=(a,b)=>gap(b)-gap(a);
     const areas=data.areas.map(a=>({...project(a),items:a.items.map(project).sort(order)})).sort(order);
-    const risks=areas.flatMap(a=>a.items.length&&a.name!=='FIGLI'?a.items:[{...a,label:a.name}]).filter(r=>gap(r)>0).sort(order);
+    const risks=areas.flatMap(a=>a.items.length?a.items:[{...a,label:a.name}]).filter(r=>gap(r)>0).sort(order);
     const headline=risks.length?safe(risks[0].label)+' supera il '+mode+' del periodo di '+euro(gap(risks[0])):'Spese entro il '+mode+' del periodo';
     const metrics=r=>meter(r,period,r.target)+meter(r,'Anno '+year,r.annual);
     const cards=areas.map(a=>{
       const over=a.actual>a.annual,flag=over?'Oltre il '+mode+' annuo':gap(a)>0?'Oltre il '+mode+' del periodo':'In linea';
       const sub=a.items.map(r=>'<div style="border-top:1px solid #dfe6ef;margin-top:16px;padding-top:14px">'+pair('<b>'+safe(r.label)+'</b>',euro(r.actual))+metrics(r)+'</div>').join('');
-      const top=a.name==='USCITE VARIE'?'<h3 style="font-size:15px">USCITE EXTRA · Top 10</h3><small>Peso sul gruppo USCITE EXTRA · '+euro(a.extraTotal)+'</small>'+a.top.map(v=>'<div style="border-top:1px solid #dfe6ef;padding:9px 0;font-size:13px">'+pair(safe(v.label)+' · '+v.count+' mov.',euro(v.amount)+(a.extraTotal>0?' · '+pct(v.amount*100/a.extraTotal):''))+'</div>').join('')+'<small>Descrizioni simili raggruppate. I limiti sopra si riferiscono alla sola voce USCITE VARIE.</small>':'';
+      const top=a.name!=='SPESA'&&a.top.length?'<h3 style="font-size:15px">'+safe(a.name)+' · Top 10</h3><small>Peso sul totale della voce · '+euro(a.actual)+'</small>'+a.top.map(v=>'<div style="border-top:1px solid #dfe6ef;padding:9px 0;font-size:13px">'+pair(safe(v.label)+' · '+v.count+' mov.',euro(v.amount)+(a.actual>0?' · '+pct(v.amount*100/a.actual):''))+'</div>').join('')+'<small>Descrizioni simili raggruppate.</small>':'';
       const box='<b style="color:'+(over||gap(a)>0?red:green)+';font-size:13px">'+flag+'</b><div style="font-size:18px;margin:6px 0">'+pair('<strong>'+safe(a.name)+'</strong>',euro(a.actual))+'</div>'+metrics(a);
-      return '<div style="background:white;border:1px solid #dfe6ef;border-radius:16px;margin:12px 0;padding:16px">'+(sub||top?'<details><summary style="cursor:pointer;list-style:none">'+box+'<div class="hf-more" style="margin-top:12px;color:#24549a;font-size:13px;font-weight:bold">'+(top?'USCITE EXTRA · Movimenti principali':'Sottovoci · '+a.items.length)+'</div></summary>'+sub+top+'</details>':box)+'</div>';
+      return '<div style="background:white;border:1px solid #dfe6ef;border-radius:16px;margin:12px 0;padding:16px">'+(sub||top?'<details><summary style="cursor:pointer;list-style:none">'+box+'<div class="hf-more" style="margin-top:12px;color:#24549a;font-size:13px;font-weight:bold">'+(top?'Movimenti principali · '+a.top.length:'Sottovoci · '+a.items.length)+'</div></summary>'+sub+top+'</details>':box)+'</div>';
     }).join('');
     const textRow=r=>[r.label||r.name,'Speso '+euro(r.actual),period+' '+euro(r.target),'Anno '+euro(r.annual)].join(' · ');
     const text=areas.map(a=>[textRow(a),...a.items.map(textRow),...a.top.map(v=>v.label+' · '+euro(v.amount))].join('\n')).join('\n\n');
@@ -130,6 +129,7 @@ function familyView_(data){
   const body=['Spese al '+date,note,hint,...summaries.map(v=>v.text)].filter(Boolean).join('\n\n');
   return {html,subject,body,attachment};
 }
+
   const localPreview=familyView_;
   async function open(ms,cats,plans,y){
     const trigger=$('#family-report');
