@@ -76,6 +76,13 @@ const FinanceReports=(()=>{
     const book=new ExcelJS.Workbook();
     book.creator='Home Finance';
     const cash='#,##0.00" €";-#,##0.00" €";0.00" €"';
+    const whole='#,##0" €";-#,##0" €";0" €"';
+    const deltaFormat=n=>'"+"'+(Number.isInteger(n)?whole:cash);
+    const heading=['EAF1FB','E8F4EF','E8F4EF','EAF1FF','EAF1FF','EAF1FF','F3EDF9','F3EDF9','EAF1FB'];
+    function accent(cell,bg,fg=navy){
+      cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF'+bg}};
+      cell.font={...cell.font,bold:true,color:{argb:'FF'+fg}};
+    }
     function paint(row,bg,fg,bold){
       row.eachCell({includeEmpty:true},c=>{
         c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF'+bg}};
@@ -84,7 +91,9 @@ const FinanceReports=(()=>{
       });
     }
     function sheet(name,widths,headers,sub,filter=false){
-      const s=book.addWorksheet(name,{views:[{state:'frozen',ySplit:3,xSplit:1,showGridLines:false}],pageSetup:{orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0,printTitlesRow:'1:3'}});
+      const s=book.addWorksheet(name,{properties:{tabColor:{argb:'FF'+(name==='Criticità'?red:name==='Overview'?green:blue)}},
+        views:[{state:'frozen',ySplit:3,xSplit:name==='Overview'?0:name==='Piano mensile'?5:1,showGridLines:false}],
+        pageSetup:{horizontalDpi:300,verticalDpi:300,paperSize:9,orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0,printTitlesRow:'1:3'}});
       widths.forEach((v,i)=>s.getColumn(i+1).width=v);
       for(const [i,t] of ['Home Finance   /   '+y+'     '+name,sub].entries()){
         const r=s.addRow([t]);s.mergeCells(r.number,1,r.number,widths.length);
@@ -95,27 +104,54 @@ const FinanceReports=(()=>{
       return s;
     }
     function add(s,values,amounts=[],level=null){
-      const r=s.addRow(values.map(x=>x??''));
+      const r=s.addRow(values.map(x=>x??null));
       paint(r,level===0?'C8DCF9':level===1?'E4EEFC':r.number%2?'F3F7FC':'FFFFFF',navy,level!=null&&level<2);
       r.height=Math.min(400,Math.max(23,...values.map((v,i)=>typeof v==='string'?16*v.split('\n').reduce((n,t)=>n+Math.max(1,Math.ceil(t.length/(s.getColumn(i+1).width*.87))),0)+5:23)));
-      for(const i of amounts)r.getCell(i).numFmt=cash;
+      for(const i of amounts){
+        const c=r.getCell(i);
+        c.numFmt=s.name==='Movimenti'||!Number.isInteger(c.value)?cash:whole;
+        c.alignment={horizontal:'right',vertical:'middle',shrinkToFit:true};
+      }
       if(level!=null){r.outlineLevel=level;r.getCell(1).alignment={...r.getCell(1).alignment,indent:level}}
       return r;
     }
     const ov=sheet('Overview',[30,22,22,22,22,22],['Indicatore','Importo','Riferimento','','',''],'Ultimo movimento: '+(cutoff||'nessuno')+'. '+intro);
+    ov.mergeCells(3,3,3,6);
     kpis.forEach(([l,n],i)=>{
       const r=add(ov,[l,n,['Fino all’ultimo movimento disponibile','Actual','Actual','Entrate + uscite','Pianificazione','Previsione','Saldo + forecast netto residuo'][i]], [2]);
       ov.mergeCells(r.number,3,r.number,6);
-      r.height=25;r.getCell(2).font={...r.getCell(2).font,bold:true,color:{argb:'FF'+(n<0?red:green)}};
+      r.height=28;r.getCell(2).font={...r.getCell(2).font,size:14,bold:true,color:{argb:'FF'+(n<0?red:green)}};
     });
     const mon=sheet('Mensile',[17,19,19,21,19,21,19,19],monthlyTitles,'¹ Uscite in valore assoluto. Media LY e LLY dei mesi con dati. Le celle vuote indicano mesi senza movimenti.');
-    monthly.forEach(a=>add(mon,a,[2,3,4,5,6,7,8]));
+    monthly.forEach(a=>{
+      const r=add(mon,a,[2,3,4,5,6,7,8]);
+      if(a[1]!=null)accent(r.getCell(2),a[1]<0?'FDECEF':'E6F7F1',a[1]<0?red:green);
+      for(const i of [4,6])accent(r.getCell(i),'EAF1FF','24549A');
+    });
+    const annual=add(mon,['Totale annuo',kpis[3][1],kpis[1][1],null,Math.abs(kpis[2][1]),null,summary[0],summary[1]],[2,3,5,7,8],0);
+    annual.height=30;
     const report=sheet('Actual vs FRCST',[37,18,18,18,18,15,18,18,45],[...titles,'Note'],criteria+' Usa i livelli a sinistra per espandere i gruppi.');
+    report.getRow(3).eachCell((c,i)=>accent(c,heading[i-1]));
+    report.getRow(3).getCell(5).value='Δ Actual vs FRCST';
+    report.getRow(3).getCell(6).value='Δ Actual vs FRCST %';
+    report.properties.outlineLevelRow=2;
     report.properties.outlineProperties={summaryBelow:false,summaryRight:false};
     for(const g of [...groups,{label:'Totale generale',values:summary,level:0}]){
       const r=add(report,[g.label,...g.values,g.notes||''],[2,3,4,5,7,8],g.level);
-      r.getCell(6).numFmt='0.0%';
-      for(const j of [5,6])r.getCell(j).font={...r.getCell(j).font,color:{argb:'FF'+(adverse(g.movement,g.values[3])?red:'000000')}};
+      const grand=!g.movement,d=g.values[3];
+      if(grand){
+        r.height=32;r.getCell(1).value='TOTALE GENERALE';
+        r.eachCell({includeEmpty:true},(c,i)=>accent(c,heading[i-1]));
+      }
+      for(const j of [2,3,4,7,8]){
+        const c=r.getCell(j);
+        c.font={...c.font,bold:grand||g.level<2||j===4,color:{argb:'FF'+(c.value<0?red:c.value>0?green:navy)}};
+      }
+      r.getCell(5).numFmt=deltaFormat(d);
+      r.getCell(6).numFmt='"+"0.0%;-0.0%;0%';
+      if(g.values[4]==null)r.getCell(6).value='–';
+      const ink=grand?(d<0?red:d>0?green:'000000'):adverse(g.movement,d)?red:'000000';
+      for(const j of [5,6])r.getCell(j).font={...r.getCell(j).font,color:{argb:'FF'+ink}};
       if(g.notes)r.getCell(1).note=g.notes;
     }
     const risk=sheet('Criticità',[24,32,32,18,18,18],riskTitles,scope,true);
@@ -123,9 +159,11 @@ const FinanceReports=(()=>{
     if(!issues.length)add(risk,['Nessuna criticità rilevata']);
     const plan=sheet('Piano mensile',[16,26,34,16,16,...labels.map(()=>17),18],['Tipo','Gruppo','Voce','Base','Misura',...labels,'Anno'],method,true);
     for(const row of rows)for(const [metric,list] of [['Peso',row.w],['Budget',row.bdg],['Forecast',row.frc]]){
-      const r=add(plan,[row.movement,row.group,row.category,row.basis,metric,...list,total(list,x=>x)]);
+      const r=add(plan,[row.movement,row.group,row.category,row.basis,metric,...list,metric==='Peso'?1:total(list,x=>x)]);
       for(let j=6;j<=18;j++)r.getCell(j).numFmt=metric==='Peso'?'0.00%':cash;
-      r.getCell(18).value={formula:'SUM(F'+r.number+':Q'+r.number+')',result:total(list,x=>x)};
+      if(metric==='Peso')paint(r,'EAF1FF','24549A',true);
+      accent(r.getCell(18),'E8F4EF','17654C');
+      r.getCell(18).value={formula:'SUM(F'+r.number+':Q'+r.number+')',result:metric==='Peso'?1:total(list,x=>x)};
     }
     const dt=sheet('Dettagli',[16,24,32,37,18,18,45],['Tipo','Gruppo','Voce','Dettaglio','Budget','Forecast','Note'],'Righe di pianificazione e note originali.',true);
     detail.forEach(a=>add(dt,a,[5,6]));
@@ -137,13 +175,18 @@ const FinanceReports=(()=>{
       if(a[10])r.getCell(9).note=String(a[10]);
     }
     book.eachSheet(s=>{
-      if(s.autoFilter)s.autoFilter.to.row=s.rowCount;
+      if(s.autoFilter)s.autoFilter=s.rowCount>3?{...s.autoFilter,to:{...s.autoFilter.to,row:s.rowCount}}:undefined;
     });
     return charts(await book.xlsx.writeBuffer(),monthly);
   }
   // ExcelJS writes the sheets. Attach native OOXML charts linked to Mensile.
   async function charts(bytes,monthly){
     const zip=await JSZip.loadAsync(bytes);
+    // ExcelJS serializes pageSetUpPr before outlinePr. CT_SheetPr requires the reverse.
+    const path='xl/worksheets/sheet3.xml';
+    const xml=await zip.file(path).async('string');
+    zip.file(path,xml.replace(/(<pageSetUpPr[^>]*\/>)(<outlinePr[^>]*\/>)/,'$2$1')
+      .replace(/ collapsed="1"/g,''));
     const ns='http://schemas.openxmlformats.org/',draw=ns+'drawingml/2006/',rel=ns+'officeDocument/2006/relationships';
     const links=items=>'<Relationships xmlns="'+ns+'package/2006/relationships">'+items.map(([t,path],i)=>`<Relationship Id="rId${i+1}" Type="${rel}/${t}" Target="${path}"/>`).join('')+'</Relationships>';
     const append=async(path,end,body)=>zip.file(path,(await zip.file(path).async('string')).replace(end,body+end));
@@ -163,10 +206,11 @@ const FinanceReports=(()=>{
     chartNames.forEach((name,i)=>{
       const tag=i?'lineChart':'barChart';
       const series=graphCols[i].map((col,j)=>{
+        const marks=i?'<c:marker><c:symbol val="'+(j?'diamond':'circle')+'"/><c:size val="6"/></c:marker>':monthly.map((a,k)=>a[1]==null?'':'<c:dPt><c:idx val="'+k+'"/><c:spPr><a:solidFill><a:srgbClr val="'+(a[1]<0?red:green)+'"/></a:solidFill></c:spPr></c:dPt>').join('');
         const fill=`<a:solidFill><a:srgbClr val="${palette[i][j]}"/></a:solidFill>`;
-        return `<c:ser><c:idx val="${j}"/><c:order val="${j}"/><c:tx><c:v>${monthlyTitles[col]}</c:v></c:tx><c:spPr>${i?'<a:ln w="31000">'+fill+'</a:ln>':fill}</c:spPr><c:cat>${ref(0)}</c:cat><c:val>${ref(col)}</c:val></c:ser>`;
+        return `<c:ser><c:idx val="${j}"/><c:order val="${j}"/><c:tx><c:v>${monthlyTitles[col]}</c:v></c:tx><c:spPr>${i?'<a:ln w="31000">'+fill+(j?'<a:prstDash val="dash"/>':'')+'</a:ln>':fill}</c:spPr>${marks}<c:cat>${ref(0)}</c:cat><c:val>${ref(col)}</c:val></c:ser>`;
       }).join('');
-      zip.file('xl/charts/chart'+(i+1)+'.xml',`<c:chartSpace xmlns:c="${draw}chart" xmlns:a="${draw}main"><c:chart><c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>${name} (€)</a:t></a:r></a:p></c:rich></c:tx></c:title><c:plotArea><c:layout/><c:${tag}>${i?'<c:grouping val="standard"/>':'<c:barDir val="col"/><c:grouping val="clustered"/>'}${series}<c:axId val="1"/><c:axId val="2"/></c:${tag}><c:catAx><c:axId val="1"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:axPos val="b"/><c:crossAx val="2"/></c:catAx><c:valAx><c:axId val="2"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:axPos val="l"/><c:majorGridlines/><c:crossAx val="1"/></c:valAx></c:plotArea><c:legend><c:legendPos val="b"/></c:legend><c:dispBlanksAs val="gap"/></c:chart></c:chartSpace>`);
+      zip.file('xl/charts/chart'+(i+1)+'.xml',`<c:chartSpace xmlns:c="${draw}chart" xmlns:a="${draw}main"><c:chart><c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>${name} (€)</a:t></a:r></a:p></c:rich></c:tx></c:title><c:plotArea><c:layout/><c:${tag}>${i?'<c:grouping val="standard"/>':'<c:barDir val="col"/><c:grouping val="clustered"/>'}${series}<c:axId val="1"/><c:axId val="2"/></c:${tag}><c:catAx><c:axId val="1"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:axPos val="b"/><c:tickLblPos val="low"/><c:crossAx val="2"/></c:catAx><c:valAx><c:axId val="2"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:axPos val="l"/><c:majorGridlines/><c:numFmt formatCode="#,##0&quot; €&quot;" sourceLinked="0"/><c:crossAx val="1"/></c:valAx></c:plotArea>${i?'<c:legend><c:legendPos val="b"/></c:legend>':''}<c:dispBlanksAs val="gap"/></c:chart></c:chartSpace>`);
       types+='<Override PartName="/xl/charts/chart'+(i+1)+'.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>';
     });
     await append('[Content_Types].xml','</Types>',types);
@@ -253,7 +297,7 @@ const FinanceReports=(()=>{
         const g=report[i];
         if(g.level<2){s.fontStyle='bold';s.fillColor=g.level?'#E2EDFB':'#C3D9F6'}
         if(j===0)s.cellPadding={left:2+4*g.level,top:2,bottom:2,right:2};
-        if(j===4||j===5)s.textColor=adverse(g.movement,g.values[3])?'#'+red:'#000000';
+        if(j===4||j===5)s.textColor=!g.movement&&g.values[3]!==0?'#'+(g.values[3]>0?green:red):adverse(g.movement,g.values[3])?'#'+red:'#000000';
       }});
     start('Budget e forecast',method);
     table(['Tipo','Gruppo','Voce','Dettaglio','Budget','Forecast','Note'],detail,[4,5],{widths:[22,38,44,51,26,26,66],font:8});

@@ -71,18 +71,45 @@ const Analytics=(()=>{
       const lines=trend(idx,type,group,category),peak=Math.max(1,...lines.flat()),step=10**Math.floor(Math.log10(peak/4)),max=4*step*Math.ceil(peak/(step*4));
       const x=i=>84+65*i,h=v=>207-180*v/max;
       const active=type==='USCITE'?'var(--red)':'var(--green)';
-      const value=v=>v==null?'—':money(v);
+      const value=v=>v==null?'—':v.toLocaleString('it-IT',{style:'currency',currency:'EUR'});
+      const info=i=>{
+        const current=lines[0][i],mean=lines[1][i],diff=current==null||mean==null?null:current-mean;
+        return [labels[i]+' '+y,'Actual  '+value(current),'Media storica  '+value(mean),'Scostamento  '+(diff>0?'+':'')+value(diff)];
+      };
       el.innerHTML=`<div class="section-head"><h2>Andamento mensile</h2><div class="trend-controls">${select('Movimento','type',['USCITE','ENTRATE'],type)}${select('Voce · gruppo','group',['',...unique(pool.map(r=>r.group))],group)}${select('Sottovoce','category',['',...unique(pool.filter(r=>!group||r.group===group).map(r=>r.category))],category)}</div></div>
       <div class="trend-key"><b style="color:${active}">● Actual ${y}</b><b style="color:var(--blue)">┄ Media ${y-1} e ${y-2}</b></div>
-      <div class="cashflow-chart"><svg viewBox="0 0 842 250" role="img" aria-label="Confronto mensile in euro">
+      <div class="trend-plot"><div class="cashflow-chart"><svg viewBox="0 0 842 250" role="group" aria-label="Confronto mensile in euro">
       ${[0,1,2,3,4].map(i=>`<path class="chart-grid" d="M75 ${207-45*i}H824"/><text class="axis-label" text-anchor="end" x="68" y="${211-45*i}">${(max*i/4).toLocaleString('it-IT',{notation:'compact'})}</text>`).join('')}
       ${labels.map((s,i)=>`<text class="month-label" x="${x(i)}" y="232" text-anchor="middle">${s}</text>`).join('')}
-      ${[1,0].map(j=>{
+      <g class="trend-reveal">${[1,0].map(j=>{
         const color=j?'var(--blue)':active;
         return '<path fill="none" stroke="'+color+'" stroke-width="3" stroke-dasharray="'+(j?'6 5':'none')+'" d="'+lines[j].map((v,i,a)=>v==null?'':(a[i-1]==null?'M':'L')+x(i)+' '+h(v)).join(' ')+'"/>'+lines[j].map((v,i)=>v==null?'':`<circle cx="${x(i)}" cy="${h(v)}" r="4" fill="${color}"><title>${labels[i]} · ${value(v)}</title></circle>`).join('');
-      }).join('')}</svg></div>
+      }).join('')}</g>
+      ${labels.map((l,i)=>lines.every(a=>a[i]==null)?'':`<g class="trend-point" data-index="${i}" tabindex="0" role="button" aria-label="${info(i).join(', ')}"><rect x="${x(i)-32}" y="10" width="64" height="219" fill="transparent"/><path d="M${x(i)} 17V215" stroke="var(--muted)" stroke-dasharray="3 4"/>${lines.map((a,j)=>a[i]==null?'':`<circle cx="${x(i)}" cy="${h(a[i])}" r="8" fill="none" stroke="${j?'var(--blue)':active}" stroke-width="2"/>`).join('')}</g>`).join('')}
+      </svg></div><div class="trend-tip" role="tooltip" hidden></div></div>
       <small class="muted">Valori assoluti in euro. La media usa solo gli anni con movimenti nel mese. I mesi senza dati restano vuoti.</small>
       <details><summary>Valori mensili</summary><div class="tablewrap"><table><thead><tr><th>Mese</th><th>Actual</th><th>Media storica</th></tr></thead><tbody>${labels.map((l,i)=>`<tr><td>${l}</td><td>${value(lines[0][i])}</td><td>${value(lines[1][i])}</td></tr>`).join('')}</tbody></table></div></details>`;
+      const plot=el.querySelector?.('.trend-plot');
+      if(plot){
+        const tip=plot.querySelector('.trend-tip');
+        const hide=()=>{tip.hidden=true;plot.querySelector('.picked')?.classList.remove('picked')};
+        plot.onpointerleave=hide;
+        plot.querySelector('.cashflow-chart').onscroll=hide;
+        plot.querySelectorAll('.trend-point').forEach(point=>{
+          const show=()=>{
+            hide();
+            const i=+point.dataset.index;
+            point.classList.add('picked');
+            tip.innerHTML=info(i).map((t,j)=>j?'<span>'+t+'</span>':'<b>'+t+'</b>').join('');
+            tip.hidden=false;
+            const r=point.getBoundingClientRect(),box=plot.getBoundingClientRect(),mid=r.left+r.width/2-box.left;
+            tip.style.left=Math.max(0,Math.min(box.width-tip.offsetWidth,mid+16+tip.offsetWidth<=box.width?mid+16:mid-16-tip.offsetWidth))+'px';
+          };
+          point.onpointerenter=point.onclick=point.onfocus=show;
+          point.onblur=hide;
+          point.onkeydown=e=>{if(e.key==='Escape')hide();if(['Enter',' '].includes(e.key)){e.preventDefault();show()}};
+        });
+      }
       el.querySelectorAll('select').forEach(s=>s.onchange=()=>{
         if(s.dataset.trend==='type'){type=s.value;group=category=''}
         else if(s.dataset.trend==='group'){group=s.value;category=''}
