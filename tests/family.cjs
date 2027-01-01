@@ -5,7 +5,7 @@ const ctx={MailApp:{getRemainingDailyQuota:()=>2,sendEmail:m=>sent.push(m)},Cach
 vm.runInNewContext(app.slice(app.indexOf('function isCashPlan'),app.indexOf('function actualRowsByCategory'))+read('docs/analysis.js')+read('docs/family.js')+read('apps-script/Family.gs')+';this.F=FamilyReport',ctx);
 const base={movement:'USCITE',year:2027,month:1,accounting_date:'2027-01-31',group:'USCITE EXTRA',category:'USCITE VARIE',amount:-22};
 const list=['Shop ABC 123','Shop ABC 456','Aaa','Bbb','Ccc','Ddd','Eee'].map(description=>({...base,description}));
-const payload=ctx.F.build([...list,{...base,excluded:true},{...base,group:'FIGLI',category:'SCUOLA',amount:-200}],[],[{...base,group:'FIGLI',category:'SCUOLA',forecast:-1200}],2027);
+const payload=ctx.F.build([...list,{...base,excluded:true},{...base,group:'FIGLI',category:'SCUOLA',amount:-200}],[],[{...base,group:'FIGLI',category:'SCUOLA',budget:-1200,forecast:-4500}],2027);
 assert.equal(payload.areas[1].target,10000);
 assert.equal(payload.areas[3].top.length,5);
 assert.equal(payload.areas[3].top[0].amount,4400);
@@ -16,3 +16,22 @@ assert.ok(html.includes('SCUOLA'));assert.equal(sent.length,0);
 const send=()=>ctx.familyEmail_({action:'family_send',payload,token,to:'other@example.com'},props);
 assert.ok(send().ok);assert.equal(sent[0].to,props.getProperty());assert.equal(send().ok,false);assert.equal(sent.length,1);
 assert.equal(ctx.F.localPreview(payload).html,html);
+const school={...base,group:'FIGLI',category:'SCUOLA',month:3,accounting_date:'2027-03-13',amount:-600};
+const march=ctx.F.build([school,...[10,20,30,40].map((n,i)=>({...school,month:i+1,year:2026,amount:-n}))],[],[{...school,budget:-1000,forecast:-9999}],2027);
+for(const row of [march.areas[1],march.areas[1].items[0]]){
+  assert.equal(row.target,60000);
+  assert.equal(row.annual,100000);
+  assert.equal(row.actual,60000);
+}
+march.comment='Ciao famiglia!\n<test> & più';
+const mail=ctx.F.localPreview(march);
+assert.ok(mail.html.includes('Ciao famiglia!<br>&lt;test&gt; &amp; più'));
+assert.ok(mail.html.indexOf('Ciao famiglia')<mail.html.indexOf('<h1'));
+assert.ok(mail.body.startsWith(march.comment));
+assert.ok(mail.html.includes('Gennaio – marzo'));
+assert.ok(mail.html.includes('1.000,00 €'));
+const check=ctx.familyEmail_({action:'family_preview',payload:march},props);
+assert.equal(check.html,mail.html);
+march.comment='modifica';
+assert.equal(ctx.familyEmail_({action:'family_send',payload:march,token:check.token},props).ok,false);
+assert.equal(sent.length,1);
