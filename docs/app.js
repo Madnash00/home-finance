@@ -239,7 +239,7 @@ async function planning(ms,cats,plans,y){
   const rows=Analytics.plan(analysisActualRows(ms,cats,plans,y,selectedMonths),Analytics.periods(ms,y),selectedMonths);
   const sumRows=list=>({budget:list.reduce((s,x)=>s+x.budget,0),forecast:list.reduce((s,x)=>s+x.forecast,0),actual:list.reduce((s,x)=>s+x.actual,0),ly:list.reduce((s,x)=>s+x.ly,0),lly:list.reduce((s,x)=>s+x.lly,0)});
   const planAmount=n=>Math.round(n*100)%100?amountCents(n):amount(n);
-  const values=(row,movement='')=>{const delta=Math.round((row.forecast-row.actual)*100)/100,pct=row.forecast?delta/Math.abs(row.forecast)*100:null,tone=Analytics.adverse(movement,delta)?'alert-delta':'neutral-delta';const income=value=>movement==='ENTRATE'&&value>0?'income-value':'';return`<td class="num ${income(row.budget)}">${planAmount(row.budget)}</td><td class="num ${income(row.forecast)}">${planAmount(row.forecast)}</td><td class="num actual-col ${income(row.actual)}">${amount(row.actual)}</td><td class="num variance"><span class="${tone}">${delta>=0.005?"+":""}${Math.round(delta*100)%100?moneyCents(delta):money(delta||0)}</span></td><td class="num variance"><span class="${tone}">${pct===null?'–':`${pct>0?'+':''}${pct.toLocaleString('it-IT',{maximumFractionDigits:1})}%`}</span></td><td class="num ${income(row.ly)}">${amount(row.ly)}</td><td class="num ${income(row.lly)}">${amount(row.lly)}</td>`};
+  const values=(row,movement='')=>{const delta=Math.round((row.forecast-row.actual)*100)/100,pct=row.forecast?delta/Math.abs(row.forecast)*100:null,tone=!movement&&delta!==0?(delta>0?'positive-total':'alert-delta'):Analytics.adverse(movement,delta)?'alert-delta':'neutral-delta';const income=value=>movement==='ENTRATE'&&value>0?'income-value':'';return`<td class="num ${income(row.budget)}">${planAmount(row.budget)}</td><td class="num ${income(row.forecast)}">${planAmount(row.forecast)}</td><td class="num actual-col ${income(row.actual)}">${amount(row.actual)}</td><td class="num variance"><span class="${tone}">${delta>=0.005?"+":""}${Math.round(delta*100)%100?moneyCents(delta):money(delta||0)}</span></td><td class="num variance"><span class="${tone}">${pct===null?'–':`${pct>0?'+':''}${pct.toLocaleString('it-IT',{maximumFractionDigits:1})}%`}</span></td><td class="num ${income(row.ly)}">${amount(row.ly)}</td><td class="num ${income(row.lly)}">${amount(row.lly)}</td>`};
   let body='';
   for(const movement of [...new Set(rows.map(x=>x.movement))]){
     const movementRows=rows.filter(x=>x.movement===movement),movementKey=movement.replace(/[^a-z0-9]/gi,'_');
@@ -327,7 +327,7 @@ async function requestArchivePersistence(){
 
 async function showDevicePairing(mode,initialLink){
   try{
-    const {openPairing}=await import('./device-pairing.js?v=46');
+    const {openPairing}=await import('./device-pairing.js?v=47');
     openPairing(driveSync,{mode,initialLink,onConnected:result=>{
       document.body.classList.remove('owner-locked');
       if(result.conflict)void navigateTo('backup');

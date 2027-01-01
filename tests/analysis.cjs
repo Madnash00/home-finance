@@ -33,6 +33,18 @@ async function files(){
   const xls=await R.excel(data);
   const archive=await ctx.JSZip.loadAsync(xls);
   assert.ok(archive.file('xl/charts/chart3.xml'));
+  for(const sample of [archive,await ctx.JSZip.loadAsync(await R.excel(R.model([],[],plans,2031,[])))]){
+    const xml=await sample.file('xl/worksheets/sheet3.xml').async('string');
+    assert.match(xml,/<outlinePr[^>]*\/><pageSetUpPr/);
+    const book=await new ctx.ExcelJS.Workbook().xlsx.load(await sample.generateAsync({type:'uint8array'}));
+    const report=book.getWorksheet('Actual vs FRCST');
+    const last=report.lastRow;
+    assert.equal(last.getCell(1).value,'TOTALE GENERALE');
+    for(let i=1;i<=8;i++)assert.equal(last.getCell(i).fill.fgColor.argb,report.getCell(3,i).fill.fgColor.argb);
+    assert.equal(last.getCell(5).font.color.argb,last.getCell(5).value>0?'FF168963':'FFC02039');
+    assert.equal(last.getCell(6).font.color.argb,last.getCell(5).font.color.argb);
+    assert.equal(book.getWorksheet('Piano mensile').getCell('R4').result,1);
+  }
   if(process.env.REPORT_TEST_DIR){
     fs.writeFileSync(process.env.REPORT_TEST_DIR+'/test.pdf',Buffer.from(pdf));
     fs.writeFileSync(process.env.REPORT_TEST_DIR+'/test.xlsx',xls);
@@ -55,7 +67,7 @@ vm.runInContext(src.slice(src.indexOf('async function planning('),src.indexOf('f
   assert.match(elements['#app'].innerHTML,/neutral-delta/);
   const selectors=['type','group','category'].map(trend=>({dataset:{trend}}));
   const el={querySelectorAll:()=>selectors};
-  A.mount(el,ms,2031,plans);assert.match(el.innerHTML,/Casa/);
+  A.mount(el,ms,2031,plans);assert.match(el.innerHTML,/Casa/);assert.match(el.innerHTML,/trend-point/);assert.match(el.innerHTML,/role="tooltip"/);
   selectors[0].value='ENTRATE';selectors[0].onchange();
   assert.doesNotMatch(el.innerHTML,/Casa/);
 })().catch(e=>{console.error(e);process.exitCode=1});
