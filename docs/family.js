@@ -96,8 +96,8 @@ function familyView_(data){
   const controls=['budget','forecast'].map(k=>'<input type="radio" class="hf-toggle" style="position:absolute;opacity:0;width:1px;height:1px" id="hf-'+k+'" name="hf-mode" '+(k===modes[0]?'checked':'')+'>').join('')+
     '<div class="hf-tabs" style="text-align:center;margin:14px 0"><label class="hf-b" for="hf-budget">Budget</label> <label class="hf-f" for="hf-forecast">Forecast</label></div>';
   const intro='<div style="padding:17px;background:#10253f;color:white;border-radius:16px"><strong style="font-size:13px;color:#76eac8">HOME FINANCE · '+date+'</strong>'+
-    (note?'<div style="font-size:16px;margin:14px 0;overflow-wrap:anywhere;word-break:break-word">'+safe(note).replace(/\r?\n/g,'<br>')+'</div>':'')+
-    '<div style="margin-top:8px">Spese al '+date+' · '+month+' incluso per intero</div></div>';
+    '<div style="margin-top:8px">Spese al '+date+' · '+month+' incluso per intero</div></div>'+
+    (note?'<div style="background:#fff;color:#10253f;border:1px solid #d6e0ed;border-left:4px solid #087557;border-radius:13px;margin:12px 0;padding:16px;overflow-wrap:anywhere;word-break:break-word"><strong style="font-size:12px;color:#087557;letter-spacing:1px">COMMENTO</strong><div style="font-size:16px;margin-top:6px">'+safe(note).replace(/\r?\n/g,'<br>')+'</div></div>':'');
   const info='<div style="font-size:13px;padding:8px"><b style="color:#087557">■ Entro il limite</b> &nbsp; <b style="color:#bc2545">■ Eccedenza</b><br>Il tratto rosso indica solo la spesa in più. Tocca una voce per i dettagli.</div>';
   const wrap=hint=>'<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">'+css+
     '<div style="background:#f1f5fa;padding:8px;font:15px/1.4 Arial,sans-serif;color:#10253f"><div style="max-width:560px;margin:auto">'+intro+hint+controls+info+views.map(v=>v.html).join('')+'</div></div>';
@@ -125,7 +125,7 @@ function familyView_(data){
     '<p style="font-size:13px;color:#50657d">'+hint+'</p><b style="color:#087557">■ Entro il limite</b> &nbsp; <b style="color:#bc2545">■ Eccedenza</b>'+
     summaries.map(s=>s.html).join('')+'</div></div>';
   const attachment='<!doctype html><html lang="it"><head><title>Home Finance</title></head><body style="margin:0">'+wrap('')+'</body></html>';
-  const body=[note,'Spese al '+date,hint,...summaries.map(v=>v.text)].filter(Boolean).join('\n\n');
+  const body=['Spese al '+date,note,hint,...summaries.map(v=>v.text)].filter(Boolean).join('\n\n');
   return {html,subject,body,attachment};
 }
   const localPreview=familyView_;
@@ -137,23 +137,46 @@ function familyView_(data){
       let preview;
       try{preview=await driveSync.family('family_preview',{payload})}
       catch{preview=localPreview(payload)}
-      modal('Email famiglia','<div id="family-preview"><p></p><div id="family-default">Vista iniziale dell’allegato <button data-view="budget" aria-pressed="true">Budget</button> <button data-view="forecast" aria-pressed="false">Forecast</button></div><label for="family-comment">Commento iniziale (facoltativo)</label><textarea rows="2" maxlength="1000" id="family-comment" placeholder="Scrivi un messaggio prima dei dati…"></textarea><iframe title="Anteprima email" sandbox=""></iframe><div class="toolbar"><button class="primary" id="family-send">Invia a entrambi</button><span role="status"></span></div></div>');
+      modal('Email famiglia',`<div id="family-preview">
+        <p></p>
+        <label for="family-comment">Commento facoltativo</label>
+        <textarea rows="2" maxlength="1000" id="family-comment" placeholder="Scrivi un messaggio sotto l’intestazione…"></textarea>
+        <div class="family-switch" role="group" aria-label="Anteprima">
+          <button data-preview="html" aria-pressed="true">Email</button>
+          <button data-preview="attachment" aria-pressed="false">Allegato HTML</button>
+        </div>
+        <div id="family-default" hidden>Vista iniziale dell’allegato
+          <button data-view="budget" aria-pressed="true">Budget</button>
+          <button data-view="forecast" aria-pressed="false">Forecast</button>
+        </div>
+        <iframe title="Anteprima email" sandbox=""></iframe>
+        <div class="toolbar"><button class="primary" id="family-send">Invia a entrambi</button><span role="status"></span></div>
+      </div>`);
       const box=$('#family-preview'),send=$('#family-send'),status=box.querySelector('[role=status]');
       box.querySelector('p').textContent='Destinatari · '+preview.to;
-      box.querySelector('iframe').srcdoc=preview.html;
-      const note=box.querySelector('#family-comment');
-      const options=box.querySelectorAll('[data-view]');
+      const note=box.querySelector('#family-comment'),frame=box.querySelector('iframe');
+      const options=box.querySelectorAll('[data-view]'),tabs=box.querySelectorAll('[data-preview]');
+      let timer,active='html';
+      function renderPreview(){
+        clearTimeout(timer);
+        const attached=active==='attachment';
+        tabs.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.preview===active)));
+        box.querySelector('#family-default').hidden=!attached;
+        frame.title=attached?'Anteprima allegato HTML':'Anteprima email';
+        frame.srcdoc=localPreview(payload)[active];
+      }
+      tabs.forEach(b=>b.onclick=()=>{active=b.dataset.preview;renderPreview()});
       options.forEach(b=>b.onclick=()=>{
         payload.mode=b.dataset.view;
         options.forEach(o=>o.setAttribute('aria-pressed',String(o===b)));
-        status.textContent='Allegato HTML · apertura su '+b.textContent;
+        renderPreview();
       });
-      let timer;
       note.oninput=()=>{
         payload.comment=note.value;
         clearTimeout(timer);
-        timer=setTimeout(()=>{box.querySelector('iframe').srcdoc=localPreview(payload).html},200);
+        timer=setTimeout(renderPreview,200);
       };
+      renderPreview();
       if(!preview.token){
         box.querySelector('p').textContent='Anteprima locale · invio diretto non disponibile. Copia il report e incollalo in una nuova email.';
         send.textContent='Copia email formattata';
@@ -171,7 +194,8 @@ function familyView_(data){
         status.textContent='Verifica del messaggio…';
         try{
           const checked=await driveSync.family('family_preview',{payload});
-          if(checked.to!==preview.to||checked.html!==localPreview(payload).html)throw Error();
+          const local=localPreview(payload);
+          if(checked.to!==preview.to||checked.html!==local.html||checked.attachment!==local.attachment)throw Error();
           preview=checked;
         }catch{
           note.readOnly=false;send.disabled=false;options.forEach(o=>o.disabled=false);status.textContent='Anteprima non confermata. Nessuna email inviata. Riapri il report e riprova.';return;

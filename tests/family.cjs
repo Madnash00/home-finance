@@ -27,7 +27,7 @@ march.comment='Ciao famiglia!\n<test> & più';
 const mail=ctx.F.localPreview(march);
 assert.ok(mail.html.includes('Ciao famiglia!<br>&lt;test&gt; &amp; più'));
 assert.ok(mail.html.indexOf('Ciao famiglia')<mail.html.indexOf('<h1'));
-assert.ok(mail.body.startsWith(march.comment));
+assert.ok(mail.body.includes(march.comment));
 assert.ok(mail.html.includes('Gennaio – marzo'));
 assert.ok(mail.html.includes('1.000,00 €'));
 const check=ctx.familyEmail_({action:'family_preview',payload:march},props);
@@ -62,3 +62,11 @@ for(const content of [sent[0].htmlBody,sent[0].body,alternative.html,alternative
 assert.match(sent[0].attachments[0].content,/SCUOLA/);
 assert.match(sent[0].attachments[0].content,/SHOP ABC/);
 assert.equal(alternative.html,ctx.F.localPreview({...march,mode:'budget'}).html);
+assert.equal(check.attachment,mail.attachment);
+for(const part of [mail.html,mail.attachment]){
+  const end=part.indexOf('incluso per intero</div></div>');
+  assert.ok(end>0&&part.indexOf('COMMENTO')>end);
+  assert.ok(part.indexOf('Ciao famiglia')>end&&part.indexOf('Ciao famiglia')<part.indexOf('<h1'));
+  assert.ok(part.includes('&lt;test&gt; &amp; più'));
+}
+for(const part of [sent[0].htmlBody,sent[0].attachments[0].content])assert.ok(!part.includes('COMMENTO'));

@@ -334,3 +334,8 @@ body.dark .planning-table .grand-row td.variance .neutral-delta{color:#fff!impor
 #family-preview .toolbar{position:sticky;bottom:0;background:var(--card);padding:8px 0}
 #family-default{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px;margin:8px 0 12px}
 #family-default button[aria-pressed=true]{background:#10253f;color:white;border-color:#10253f}
+#family-default[hidden]{display:none}
+.family-switch{display:flex;padding:4px;gap:4px;border-radius:12px;background:var(--bg);margin-bottom:10px}
+.family-switch button{flex:1;background:transparent;color:var(--ink);border:0;min-height:40px;padding:6px}
+.family-switch button[aria-pressed=true]{background:#10253f;color:white}
+#family-preview iframe{height:clamp(200px,41dvh,520px)}
