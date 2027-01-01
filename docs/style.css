@@ -329,3 +329,6 @@ body.dark .planning-table .grand-row td.variance .neutral-delta{color:#fff!impor
 #family-preview p{font-size:13px;overflow-wrap:anywhere}
 #family-preview iframe{width:100%;height:55vh;border:0;border-radius:12px;background:white}
 #family-preview .toolbar{margin-top:12px;flex-wrap:wrap}
+#family-comment{display:block;width:100%;margin:5px 0 12px;resize:vertical;font:inherit;font-size:16px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px}
+#family-preview iframe{height:clamp(210px,45dvh,520px)}
+#family-preview .toolbar{position:sticky;bottom:0;background:var(--card);padding:8px 0}
