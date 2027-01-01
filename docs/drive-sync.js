@@ -72,7 +72,8 @@
           busy: 'Drive occupato. La sincronizzazione riproverà.',
           conflict: 'Drive è cambiato durante il salvataggio. La sincronizzazione riproverà.',
           storage_error: 'Apps Script non riesce ad accedere all’archivio Drive.',
-          invalid_request: 'Il backend ha respinto la richiesta.',
+          invalid_request: action==='family_preview'?'Invio email non ancora attivo sul backend.':'Il backend ha respinto la richiesta.',
+          family_setup: 'Email da configurare su Apps Script.',
           owner_login_expired: 'Conferma scaduta. Riprova.',
           owner_archive_setup: 'Apri una volta Home Finance dal browser che contiene già l’archivio collegato a Drive.',
           pair_expired: 'Il codice è scaduto o è già stato usato. Generane uno nuovo.',
@@ -247,6 +248,10 @@
 
     return {
       schedule,
+      async family(action,fields){
+        if(!state||state.pendingPair||state.endpoint!==primaryEndpoint||conflict)throw Error('Verifica il collegamento a Drive prima di inviare.');
+        return remoteRequest(state,action,fields);
+      },
       get ownerManaged() { return Boolean(ownerGate || state?.ownerReady); },
       async startOwnerAccess(prompt) {
         if (location.origin !== 'https://madnash00.github.io') return true;

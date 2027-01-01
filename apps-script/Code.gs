@@ -137,6 +137,7 @@ function doPost(event) {
   if (!authorized_(request && request.auth, properties.getProperty('HF_AUTH_SHA256'))) {
     return reply_({ ok: false, error: 'unauthorized' });
   }
+  if (request.action === 'family_preview' || request.action === 'family_send') return familyEmail_(request, properties);
   if (request.action === 'owner_enable') {
     const secret = request.archiveKey;
     if (typeof secret !== 'string' || !OWNER_TOKEN.test(secret) ||

@@ -24,3 +24,6 @@ Per rilasciare una modifica al backend, aggiornare la versione del deployment es
 Pubblicare la stessa versione dello script su due deployment. L’API dati conserva il suo URL e i suoi controlli di accesso. Creare un secondo deployment **App web → Esegui come proprietario → Solo io** e salvare il suo URL in `HF_OWNER_GATE_URL`. L’accesso verifica anche che l’utente attivo coincida con il proprietario dello script. Home Finance rimane su GitHub Pages.
 
 Aprire l’aggiornamento dal browser che è già collegato all’archivio. Quel browser registra la chiave esistente dopo che l’API ha verificato la credenziale e la corrispondenza della chiave. Il file cifrato resta su Drive. Un profilo nuovo può usare **Continua con Google**. La conferma temporanea scade entro due minuti e viene consumata una sola volta. Il profilo conserva la connessione così le aperture successive usano Drive direttamente.
+
+### Email famiglia
+Installare anche Family.gs. In Proprietà script impostare HF_FAMILY_TO con i due indirizzi separati da virgola. Eseguire enableFamilyEmail per autorizzare MailApp senza inviare messaggi. Aggiornare la distribuzione principale mantenendo lo stesso URL. Le anteprime scadono dopo dieci minuti.

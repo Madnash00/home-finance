@@ -326,3 +326,6 @@ body.dark .planning-table .grand-row td.variance .neutral-delta{color:#fff!impor
 @keyframes tip-in{from{opacity:0;transform:translateY(4px)}}
 @media(prefers-reduced-motion:reduce){.trend-reveal,.trend-tip:not([hidden]){animation:none}}
 .planning-table .grand-row td:nth-child(n+2){color:var(--ink)}
+#family-preview p{font-size:13px;overflow-wrap:anywhere}
+#family-preview iframe{width:100%;height:55vh;border:0;border-radius:12px;background:white}
+#family-preview .toolbar{margin-top:12px;flex-wrap:wrap}

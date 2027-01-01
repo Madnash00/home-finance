@@ -1,0 +1,17 @@
+const fs=require('fs'),vm=require('vm'),assert=require('node:assert/strict');
+const read=f=>fs.readFileSync(__dirname+'/../'+f,'utf8');
+const app=read('docs/app.js'),sent=[],cache=new Map();
+const ctx={MailApp:{getRemainingDailyQuota:()=>2,sendEmail:m=>sent.push(m)},CacheService:{getScriptCache:()=>({get:k=>cache.get(k),put:(k,v)=>cache.set(k,v),remove:k=>cache.delete(k)})},LockService:{getScriptLock:()=>({tryLock:()=>true,releaseLock(){}})},Utilities:{getUuid:()=>'token'},sha256_:v=>v,reply_:v=>v};
+vm.runInNewContext(app.slice(app.indexOf('function isCashPlan'),app.indexOf('function actualRowsByCategory'))+read('docs/analysis.js')+read('docs/family.js')+read('apps-script/Family.gs')+';this.F=FamilyReport',ctx);
+const base={movement:'USCITE',year:2027,month:1,accounting_date:'2027-01-31',group:'USCITE EXTRA',category:'USCITE VARIE',amount:-22};
+const list=['Shop ABC 123','Shop ABC 456','Aaa','Bbb','Ccc','Ddd','Eee'].map(description=>({...base,description}));
+const payload=ctx.F.build([...list,{...base,excluded:true},{...base,group:'FIGLI',category:'SCUOLA',amount:-200}],[],[{...base,group:'FIGLI',category:'SCUOLA',forecast:-1200}],2027);
+assert.equal(payload.areas[1].target,10000);
+assert.equal(payload.areas[3].top.length,5);
+assert.equal(payload.areas[3].top[0].amount,4400);
+assert.equal(payload.areas[3].actual,15400);
+const props={getProperty:()=>'a@example.com,b@example.com'};
+const {token,html}=ctx.familyEmail_({action:'family_preview',payload},props);
+assert.ok(html.includes('SCUOLA'));assert.equal(sent.length,0);
+const send=()=>ctx.familyEmail_({action:'family_send',payload,token,to:'other@example.com'},props);
+assert.ok(send().ok);assert.equal(sent[0].to,props.getProperty());assert.equal(send().ok,false);assert.equal(sent.length,1);
