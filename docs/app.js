@@ -327,7 +327,7 @@ async function requestArchivePersistence(){
 
 async function showDevicePairing(mode,initialLink){
   try{
-    const {openPairing}=await import('./device-pairing.js?v=50');
+    const {openPairing}=await import('./device-pairing.js?v=51');
     openPairing(driveSync,{mode,initialLink,onConnected:result=>{
       document.body.classList.remove('owner-locked');
       if(result.conflict)void navigateTo('backup');
@@ -363,7 +363,7 @@ async function backupPage(ms,cats,plans,y,loans){
   const counts=Object.fromEntries(await Promise.all(stores.slice(0,4).map(async store=>[store,(await all(store)).length])));
   $('#app').innerHTML=`
     <div class="grid backup-grid">
-      <section class="card span2"><h2>Email famiglia · ${y}</h2><p class="muted">PET, FIGLI, SPESA e USCITE VARIE con le cinque spese principali per descrizione. Controlla l’anteprima prima di inviare.</p><button class="primary" id="family-report">Prepara email</button></section>
+      <section class="card span2"><h2>Email famiglia · ${y}</h2><p class="muted">Prima il confronto con il Budget, poi con il Forecast. Sottovoci e movimenti principali nell’allegato interattivo.</p><button class="primary" id="family-report">Prepara email</button></section>
       <section class="card span2" id="analysis-export">
         <h2>Esporta analisi · ${y}</h2>
         <p class="muted">Overview, grafici, Actual vs FRCST, criticità, finanziamenti e movimenti con note. Anno intero, indipendentemente dai filtri.</p>
